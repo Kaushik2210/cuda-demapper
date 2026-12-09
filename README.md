@@ -1,0 +1,101 @@
+# CUDA soft QAM demapper (and what cuPHY does differently)
+
+Phase 4 of my NVIDIA Aerial / 6G learning path: write a PHY kernel in CUDA. I wrote a soft
+QAM demapper (bits from received symbols, as LLRs) in three versions, checked them against a
+reference, and read NVIDIA's cuPHY demapper to write down how it differs.
+
+**Status, stated plainly:** the kernels are validated for *correctness* in Numba's CUDA
+*simulator* on a laptop with no NVIDIA GPU. **No kernel has run on a real GPU and there are
+no GPU timings or Nsight profiles yet.** The GPU benchmark script is written but unrun.
+
+Earlier phases:
+[ofdm-from-scratch](https://github.com/Kaushik2210/ofdm-from-scratch) ·
+[nr-resource-grid](https://github.com/Kaushik2210/nr-resource-grid) ·
+[sionna-channel-estimation](https://github.com/Kaushik2210/sionna-channel-estimation) ·
+[ldpc-benchmark](https://github.com/Kaushik2210/ldpc-benchmark)
+
+## What is in here
+
+| File | What |
+|---|---|
+| `demapper/qam.py` | 5G NR (TS 38.211) QAM mapping for QPSK/16/64/256-QAM, a brute-force max-log reference demapper, per-axis LLR tables, and a NumPy table-lookup demapper |
+| `demapper/kernels.py` | Three Numba CUDA kernels: `brute`, `lut_global`, `lut_shared` |
+| `notes/CUPHY_NOTES.md` | How cuPHY's soft demapper works (texture tables, thread mapping, fp16/FP8, vectorised stores) vs mine |
+| `benchmark_cpu.py` | NumPy brute force vs table lookup (runs anywhere) |
+| `benchmark_gpu.py` | CUDA-event timing of the three kernels (**needs a GPU; not run yet**) |
+| `tests/` | 45 tests |
+
+LLR convention: positive means bit 0, the same as NVIDIA's reference tables. Sionna uses the
+opposite sign, which matters if you connect these to a Sionna or pyAerial pipeline.
+
+## The three kernels
+
+* **`brute`**: each thread takes one symbol and, for every bit, scans all 2^m constellation points
+  for the nearest point with that bit 0 and with that bit 1. 256 points per bit for 256-QAM.
+* **`lut_global`**: cuPHY's idea. The LLR of one axis is a piecewise-linear function of the axis
+  value, so a tiny table (4 to 32 nodes) with linear interpolation reproduces it *exactly*.
+  Each thread does two lookups per symbol instead of a scan.
+* **`lut_shared`**: the same, but each block first copies the table into shared memory, with
+  the `__syncthreads()` placed before the bounds check so no thread skips the barrier.
+
+## Results
+
+### Correctness (measured)
+
+All 45 tests pass. Highlights:
+* Generated 16-QAM table equals NVIDIA's published `table_QAM16_LLR.txt` to 1e-5.
+* Table lookup equals the brute-force reference to 1e-9 inside the table range, for every modulation.
+* All three CUDA kernels match the reference to float32 precision (about 1e-7 relative) for all four
+  modulations, including awkward sizes (1, 63, 64, 65 symbols with block size 64) and a block
+  smaller than the table (so the cooperative shared-memory copy has to loop).
+
+### Algorithm speed on CPU (measured, NumPy, 20,000 symbols)
+
+| bits/symbol | points | brute force | table lookup | speedup |
+|---|---|---|---|---|
+| 2 (QPSK) | 4 | 3.2 ms | 2.7 ms | 1.2x |
+| 4 (16-QAM) | 16 | 32.7 ms | 7.5 ms | 4.4x |
+| 6 (64-QAM) | 64 | 201.4 ms | 16.8 ms | 12.0x |
+| 8 (256-QAM) | 256 | 1154.0 ms | 13.7 ms | 84.0x |
+
+The brute-force cost grows with the number of constellation points and the table lookup barely
+does. That is the reason cuPHY uses tables. This is a CPU/NumPy comparison of two algorithms,
+not a GPU result. See [results/cpu_benchmark.md](results/cpu_benchmark.md).
+
+### GPU speed (not measured)
+
+Not run. To get it: on a machine with an NVIDIA GPU and CUDA drivers,
+
+```bash
+pip install -r requirements.txt
+python benchmark_gpu.py                   # writes results/gpu_benchmark.md
+nsys profile -o demapper python benchmark_gpu.py     # timeline
+ncu --set full -k regex:lut_ python benchmark_gpu.py --quick   # kernel metrics
+```
+
+Free Colab with a T4 should be enough for these (I have not tried it). The roadmap's "done
+when" also asks for before/after Nsight screenshots and a raw CUDA C++ version; both are open.
+
+## Run it
+
+```bash
+pip install -r requirements.txt
+python -m pytest -q            # uses the CUDA simulator automatically if no GPU is found
+python benchmark_cpu.py
+```
+
+## What I learned
+
+* **Tables beat arithmetic when the function is piecewise linear.** Putting the nodes where the
+  kinks are makes the interpolation exact, not approximate, and removes the scan over the
+  constellation.
+* **`__syncthreads()` and early returns interact.** A thread that returns before the barrier
+  can hang or corrupt a real GPU block. The bounds check goes after the barrier. The simulator
+  would not necessarily catch a violation; real hardware may.
+* **Shared arrays have a fixed size at compile time**, so a helper that reads `table.shape` sees
+  the padded size, not the real one. I hit this and now pass the real size explicitly.
+* **cuPHY's table has a side effect:** values beyond the table edge are clamped, so LLRs
+  saturate where the exact max-log LLR would keep growing. I have not measured whether that
+  matters for block error rate.
+* **Conventions again:** this phase's tables agree with cuPHY's, which is positive = bit 0, and
+  Phase 3's Sionna decoder expects the opposite. Worth a test at every boundary.
