@@ -54,7 +54,9 @@ def main():
         d_re = cuda.to_device(y.real.astype(np.float32))
         d_im = cuda.to_device(y.imag.astype(np.float32))
         d_out = cuda.device_array(n * m, dtype=np.float32)
-        consts = kernels.prepare(m)
+        # Upload the tables once; NumPy arguments would be copied to the GPU on every launch.
+        consts = {k: cuda.to_device(v) if isinstance(v, np.ndarray) and v.ndim else v
+                  for k, v in kernels.prepare(m).items()}
         for name in kernels.KERNELS:
             for block in blocks:
                 ms = time_kernel(cuda, name, d_re, d_im, consts, d_out, block, 5 if a.quick else 20)
