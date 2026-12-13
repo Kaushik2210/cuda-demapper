@@ -1,0 +1,66 @@
+# GPU benchmark
+
+GPU: NVIDIA GeForce RTX 5060; 4,194,304 symbols; kernel time only; host Intel64 Family 6 Model 183 Stepping 1, GenuineIntel.
+
+| bits | kernel | block | time | Gsymbols/s | effective GB/s |
+|---|---|---|---|---|---|
+| 2 | brute | 64 | 0.218 ms | 19.21 | 307.4 |
+| 2 | brute | 128 | 0.219 ms | 19.14 | 306.3 |
+| 2 | brute | 256 | 0.207 ms | 20.23 | 323.8 |
+| 2 | brute | 512 | 0.209 ms | 20.06 | 321.0 |
+| 2 | brute | 1024 | 0.240 ms | 17.49 | 279.8 |
+| 2 | lut_global | 64 | 1.684 ms | 2.49 | 39.8 |
+| 2 | lut_global | 128 | 1.706 ms | 2.46 | 39.3 |
+| 2 | lut_global | 256 | 1.698 ms | 2.47 | 39.5 |
+| 2 | lut_global | 512 | 1.686 ms | 2.49 | 39.8 |
+| 2 | lut_global | 1024 | 1.715 ms | 2.44 | 39.1 |
+| 2 | lut_shared | 64 | 1.521 ms | 2.76 | 44.1 |
+| 2 | lut_shared | 128 | 1.544 ms | 2.72 | 43.5 |
+| 2 | lut_shared | 256 | 1.535 ms | 2.73 | 43.7 |
+| 2 | lut_shared | 512 | 1.527 ms | 2.75 | 44.0 |
+| 2 | lut_shared | 1024 | 1.586 ms | 2.65 | 42.3 |
+| 4 | brute | 64 | 1.131 ms | 3.71 | 89.0 |
+| 4 | brute | 128 | 1.144 ms | 3.67 | 88.0 |
+| 4 | brute | 256 | 1.143 ms | 3.67 | 88.0 |
+| 4 | brute | 512 | 1.120 ms | 3.74 | 89.9 |
+| 4 | brute | 1024 | 1.163 ms | 3.61 | 86.5 |
+| 4 | lut_global | 64 | 2.091 ms | 2.01 | 48.1 |
+| 4 | lut_global | 128 | 2.092 ms | 2.00 | 48.1 |
+| 4 | lut_global | 256 | 2.094 ms | 2.00 | 48.1 |
+| 4 | lut_global | 512 | 2.082 ms | 2.01 | 48.3 |
+| 4 | lut_global | 1024 | 2.069 ms | 2.03 | 48.7 |
+| 4 | lut_shared | 64 | 1.885 ms | 2.22 | 53.4 |
+| 4 | lut_shared | 128 | 1.906 ms | 2.20 | 52.8 |
+| 4 | lut_shared | 256 | 1.861 ms | 2.25 | 54.1 |
+| 4 | lut_shared | 512 | 1.866 ms | 2.25 | 53.9 |
+| 4 | lut_shared | 1024 | 1.932 ms | 2.17 | 52.1 |
+| 6 | brute | 64 | 6.154 ms | 0.68 | 21.8 |
+| 6 | brute | 128 | 6.213 ms | 0.68 | 21.6 |
+| 6 | brute | 256 | 6.220 ms | 0.67 | 21.6 |
+| 6 | brute | 512 | 6.187 ms | 0.68 | 21.7 |
+| 6 | brute | 1024 | 6.188 ms | 0.68 | 21.7 |
+| 6 | lut_global | 64 | 2.503 ms | 1.68 | 53.6 |
+| 6 | lut_global | 128 | 2.492 ms | 1.68 | 53.9 |
+| 6 | lut_global | 256 | 2.473 ms | 1.70 | 54.3 |
+| 6 | lut_global | 512 | 2.452 ms | 1.71 | 54.7 |
+| 6 | lut_global | 1024 | 2.474 ms | 1.70 | 54.2 |
+| 6 | lut_shared | 64 | 2.238 ms | 1.87 | 60.0 |
+| 6 | lut_shared | 128 | 2.258 ms | 1.86 | 59.4 |
+| 6 | lut_shared | 256 | 2.242 ms | 1.87 | 59.9 |
+| 6 | lut_shared | 512 | 2.208 ms | 1.90 | 60.8 |
+| 6 | lut_shared | 1024 | 2.284 ms | 1.84 | 58.8 |
+| 8 | brute | 64 | 32.330 ms | 0.13 | 5.2 |
+| 8 | brute | 128 | 32.317 ms | 0.13 | 5.2 |
+| 8 | brute | 256 | 32.401 ms | 0.13 | 5.2 |
+| 8 | brute | 512 | 32.577 ms | 0.13 | 5.2 |
+| 8 | brute | 1024 | 32.417 ms | 0.13 | 5.2 |
+| 8 | lut_global | 64 | 2.803 ms | 1.50 | 59.9 |
+| 8 | lut_global | 128 | 2.801 ms | 1.50 | 59.9 |
+| 8 | lut_global | 256 | 2.748 ms | 1.53 | 61.1 |
+| 8 | lut_global | 512 | 2.784 ms | 1.51 | 60.3 |
+| 8 | lut_global | 1024 | 2.790 ms | 1.50 | 60.1 |
+| 8 | lut_shared | 64 | 2.628 ms | 1.60 | 63.8 |
+| 8 | lut_shared | 128 | 2.586 ms | 1.62 | 64.9 |
+| 8 | lut_shared | 256 | 2.598 ms | 1.61 | 64.6 |
+| 8 | lut_shared | 512 | 2.540 ms | 1.65 | 66.1 |
+| 8 | lut_shared | 1024 | 2.632 ms | 1.59 | 63.7 |

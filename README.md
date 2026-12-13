@@ -4,9 +4,10 @@ Phase 4 of my NVIDIA Aerial / 6G learning path: write a PHY kernel in CUDA. I wr
 QAM demapper (bits from received symbols, as LLRs) in three versions, checked them against a
 reference, and read NVIDIA's cuPHY demapper to write down how it differs.
 
-**Status, stated plainly:** the kernels are validated for *correctness* in Numba's CUDA
-*simulator* on a laptop with no NVIDIA GPU. **No kernel has run on a real GPU and there are
-no GPU timings or Nsight profiles yet.** The GPU benchmark script is written but unrun.
+**Status, stated plainly:** I wrote and tested the kernels in Numba's CUDA *simulator* on a
+laptop with no NVIDIA GPU. A friend then ran them on his **RTX 5060**: all 45 tests pass there
+and the kernel timings are below. They come from one run on one borrowed PC. **There are no Nsight
+profiles yet**, so where the timings say "why", I am guessing.
 
 Earlier phases:
 [ofdm-from-scratch](https://github.com/Kaushik2210/ofdm-from-scratch) ·
@@ -22,7 +23,7 @@ Earlier phases:
 | `demapper/kernels.py` | Three Numba CUDA kernels: `brute`, `lut_global`, `lut_shared` |
 | `notes/CUPHY_NOTES.md` | How cuPHY's soft demapper works (texture tables, thread mapping, fp16/FP8, vectorised stores) vs mine |
 | `benchmark_cpu.py` | NumPy brute force vs table lookup (runs anywhere) |
-| `benchmark_gpu.py` | CUDA-event timing of the three kernels (**needs a GPU; not run yet**) |
+| `benchmark_gpu.py` | CUDA-event timing of the three kernels (needs an NVIDIA GPU; results in `results/gpu_benchmark.md`) |
 | `tests/` | 45 tests |
 
 LLR convention: positive means bit 0, the same as NVIDIA's reference tables. Sionna uses the
@@ -48,6 +49,8 @@ All 45 tests pass. Highlights:
 * All three CUDA kernels match the reference to float32 precision (about 1e-7 relative) for all four
   modulations, including awkward sizes (1, 63, 64, 65 symbols with block size 64) and a block
   smaller than the table (so the cooperative shared-memory copy has to loop).
+* The same 45 tests also pass on a real GPU (RTX 5060, Windows, `numba-cuda`), not only in the
+  simulator.
 
 ### Algorithm speed on CPU (measured, NumPy, 20,000 symbols)
 
@@ -62,19 +65,43 @@ The brute-force cost grows with the number of constellation points and the table
 does. That is the reason cuPHY uses tables. This is a CPU/NumPy comparison of two algorithms,
 not a GPU result. See [results/cpu_benchmark.md](results/cpu_benchmark.md).
 
-### GPU speed (not measured)
+### GPU speed (measured, RTX 5060, 4,194,304 symbols)
 
-Not run. To get it: on a machine with an NVIDIA GPU and CUDA drivers,
+Kernel time only (CUDA events, 20 repeats, block size 256), data already on the GPU. One run on
+one machine. Full table with five block sizes: [results/gpu_benchmark.md](results/gpu_benchmark.md).
+
+| bits/symbol | brute | lut_global | lut_shared | fastest |
+|---|---|---|---|---|
+| 2 (QPSK) | 0.207 ms | 1.698 ms | 1.535 ms | brute, 7x faster than the tables |
+| 4 (16-QAM) | 1.143 ms | 2.094 ms | 1.861 ms | brute, 1.6x |
+| 6 (64-QAM) | 6.220 ms | 2.473 ms | 2.242 ms | lut_shared, 2.8x |
+| 8 (256-QAM) | 32.401 ms | 2.748 ms | 2.598 ms | lut_shared, 12x |
+
+What the numbers say:
+
+* **The table only wins from 64-QAM up.** On the CPU it won at every size (above). On this GPU the
+  brute-force kernel is faster for QPSK and 16-QAM, because with 4 or 16 points the scan is
+  cheap and the table kernels pay for something else (my guess; see the last point).
+* **Brute force scales with the number of points; the table does not.** Brute goes 0.2 → 32 ms
+  from QPSK to 256-QAM, the table kernels only 1.5 → 2.6 ms.
+* **Shared memory helps a little**: `lut_shared` is 5 to 11% faster than `lut_global`, not the big
+  jump I expected. The table is small and probably cached anyway (my guess).
+* **Block size barely matters** (64 to 1024 threads stay within about 15%).
+* **The table kernels are not limited by memory speed.** Brute-force QPSK moves 324 GB/s, the table
+  kernels only 40 to 66 GB/s. So something else is slow in them. I have not profiled it, so I do not
+  know what. That is the question for Nsight.
+
+To rerun: on a machine with an NVIDIA GPU and driver,
 
 ```bash
-pip install -r requirements.txt
+pip install numpy pytest "numba-cuda[cu12]"
 python benchmark_gpu.py                   # writes results/gpu_benchmark.md
 nsys profile -o demapper python benchmark_gpu.py     # timeline
 ncu --set full -k regex:lut_ python benchmark_gpu.py --quick   # kernel metrics
 ```
 
-Free Colab with a T4 should be enough for these (I have not tried it). The roadmap's "done
-when" also asks for before/after Nsight screenshots and a raw CUDA C++ version; both are open.
+[colab.ipynb](colab.ipynb) does the same on a free Colab GPU (not tried). Still open from the
+roadmap: Nsight profiles of the table kernels, and a raw CUDA C++ version.
 
 ## Run it
 
@@ -88,7 +115,8 @@ python benchmark_cpu.py
 
 * **Tables beat arithmetic when the function is piecewise linear.** Putting the nodes where the
   kinks are makes the interpolation exact, not approximate, and removes the scan over the
-  constellation.
+  constellation. (On the GPU this only paid off from 64-QAM up; for QPSK and 16-QAM the plain
+  scan was faster.)
 * **`__syncthreads()` and early returns interact.** A thread that returns before the barrier
   can hang or corrupt a real GPU block. The bounds check goes after the barrier. The simulator
   would not necessarily catch a violation; real hardware may.
