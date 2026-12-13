@@ -88,13 +88,18 @@ What the numbers say:
   jump I expected. The table is small and probably cached anyway (my guess).
 * **Block size barely matters** (64 to 1024 threads stay within about 15%).
 * **The table kernels are not limited by memory speed.** Brute-force QPSK moves 324 GB/s, the table
-  kernels only 40 to 66 GB/s. So something else is slow in them. I have not profiled it, so I do not
-  know what. That is the question for Nsight.
+  kernels only 40 to 66 GB/s. So something else is slow in them. I have not profiled it.
+* **My best guess, found afterwards by reading the code:** the table kernels used bare `2.0` and
+  `1.0` constants, which Numba computes in float64, and a GeForce card does float64 at about 1/64
+  of its float32 speed. The brute-force kernel had no such constants. Numba's type inference
+  agrees (20 float64 mentions in the lookup function against 6 after rewriting it), but I have
+  not seen the GPU code or profiled it. **The kernels are now fixed to use float32 only; the timings
+  above are from the older version and still need a rerun** to show whether the guess was right.
 
 To rerun: on a machine with an NVIDIA GPU and driver,
 
 ```bash
-pip install numpy pytest "numba-cuda[cu12]"
+pip install "numpy<2.5" pytest "numba-cuda[cu12]"    # numba-cuda breaks on NumPy 2.5
 python benchmark_gpu.py                   # writes results/gpu_benchmark.md
 nsys profile -o demapper python benchmark_gpu.py     # timeline
 ncu --set full -k regex:lut_ python benchmark_gpu.py --quick   # kernel metrics

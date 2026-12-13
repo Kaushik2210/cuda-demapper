@@ -53,12 +53,14 @@ def _lookup(comp, table, n, k, a, axis, i, m, inv_pam_var, out):
     n and k are passed in because a shared-memory table is allocated at a fixed maximum
     size, so table.shape would not be the real size there.
     """
-    u = (comp + n * a) / (2.0 * a)                    # fractional node index
+    # Every constant is float32 on purpose: a bare 2.0 or 1.0 makes Numba compute in float64,
+    # which consumer GeForce cards run at 1/64 of their float32 speed.
+    u = (comp + float32(n) * a) / (float32(2.0) * a)  # fractional node index
     u = min(max(u, float32(0.0)), float32(n - 1))     # clamp, like a clamped texture
     i0 = min(int(u), n - 2)
-    w = u - i0
+    w = u - float32(i0)
     for j in range(k):
-        out[i * m + 2 * j + axis] = ((1.0 - w) * table[i0, j] + w * table[i0 + 1, j]) * inv_pam_var
+        out[i * m + 2 * j + axis] = ((float32(1.0) - w) * table[i0, j] + w * table[i0 + 1, j]) * inv_pam_var
 
 
 @cuda.jit
