@@ -24,7 +24,8 @@ Earlier phases:
 | `notes/CUPHY_NOTES.md` | How cuPHY's soft demapper works (texture tables, thread mapping, fp16/FP8, vectorised stores) vs mine |
 | `benchmark_cpu.py` | NumPy brute force vs table lookup (runs anywhere) |
 | `benchmark_gpu.py` | CUDA-event timing of the three kernels (needs an NVIDIA GPU; results in `results/gpu_benchmark.md`) |
-| `tests/` | 45 tests |
+| `cuda/demapper.cu`, `benchmark_raw.py` | The same three kernels in plain CUDA C++, compiled at run time with NVRTC; a runner that checks them against the NumPy reference and times them (**written, not yet run on a GPU**) |
+| `tests/` | 49 tests, including checks that the C++ compiles and has no float64 instructions |
 
 LLR convention: positive means bit 0, the same as NVIDIA's reference tables. Sionna uses the
 opposite sign, which matters if you connect these to a Sionna or pyAerial pipeline.
@@ -106,7 +107,16 @@ ncu --set full -k regex:lut_ python benchmark_gpu.py --quick   # kernel metrics
 ```
 
 [colab.ipynb](colab.ipynb) does the same on a free Colab GPU (not tried). Still open from the
-roadmap: Nsight profiles of the table kernels, and a raw CUDA C++ version.
+roadmap: Nsight profiles of the table kernels.
+
+### Plain CUDA C++ version
+
+`cuda/demapper.cu` is the same three kernels in CUDA C++. What is proven without a GPU: it
+compiles with NVRTC for several GPU generations, and the compiled code has **zero float64
+instructions**. `tests/test_cuda_source.py` checks this, and also that the check can fail: one
+bare `2.0` literal in the source adds 10 float64 instructions. I also ported the C++ line for line
+to NumPy and it matches the reference to about 4e-5. What is **not** proven: that it runs on a GPU,
+and how fast it is. `python benchmark_raw.py` does both on a machine with a GPU and CuPy.
 
 ## Run it
 
